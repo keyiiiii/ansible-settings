@@ -56,7 +56,6 @@ packages:
   - { name: resolutionator, state: present }
   - { name: slack, state: present }
   - { name: sourcetree, state: present }
-  - { name: spotify, state: present }
   - { name: sublime-text, state: present }
   - { name: telegram, state: present }
   - { name: the-unarchiver, state: present }
