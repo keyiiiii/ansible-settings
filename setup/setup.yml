@@ -12,4 +12,6 @@
       tags:
         - icey
     - mas
+    - role: asdf_ruby
+      tags: [asdf_ruby]
     - nvm

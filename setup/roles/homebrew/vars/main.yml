@@ -5,7 +5,6 @@ packages:
   - { name: act, state: present}
   - { name: actionlint, state: present}
   - { name: ansible, state: present}
-  - { name: anyenv, state: present}
   - { name: aom, state: present}
   - { name: apr, state: present}
   - { name: apr-util, state: present}
@@ -137,7 +136,6 @@ packages:
   - { name: protobuf, state: present}
   - { name: pstree, state: present}
   - { name: qt, state: present}
-  - { name: rbenv, state: present}
   - { name: readline, state: present}
   - { name: redis, state: present}
   - { name: rename, state: present}

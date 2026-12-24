@@ -1,0 +1,86 @@
+- name: Add the asdf Ruby plugin
+  ansible.builtin.command:
+    argv:
+      - asdf
+      - plugin
+      - add
+      - ruby
+      - https://github.com/asdf-vm/asdf-ruby.git
+    creates: "{{ asdf_ruby_data_dir }}/plugins/ruby/bin/install"
+
+- name: Install Ruby with asdf
+  ansible.builtin.command:
+    argv: [asdf, install, ruby, "{{ asdf_ruby_version }}"]
+    creates: "{{ asdf_ruby_data_dir }}/installs/ruby/{{ asdf_ruby_version }}/bin/ruby"
+
+- name: Generate missing Ruby shims
+  ansible.builtin.command:
+    argv: [asdf, reshim, ruby, "{{ asdf_ruby_version }}"]
+    creates: "{{ asdf_ruby_data_dir }}/shims/ruby"
+
+- name: Set the default Ruby version and enable project .ruby-version files
+  ansible.builtin.lineinfile:
+    path: "{{ asdf_ruby_home }}/{{ item.file }}"
+    regexp: "{{ item.pattern }}"
+    line: "{{ item.line }}"
+    create: true
+    backup: true
+  loop:
+    - file: .tool-versions
+      pattern: '^[ \t]*ruby[ \t]+'
+      line: "ruby {{ asdf_ruby_version }}"
+    - file: .asdfrc
+      pattern: '^[ \t]*legacy_version_file[ \t]*='
+      line: legacy_version_file = yes
+
+# Node.js の選択処理より先に shims を読み込む。
+- name: Enable asdf shims before selecting the project Node.js version
+  ansible.builtin.lineinfile:
+    path: "{{ asdf_ruby_home }}/{{ item }}"
+    line: 'export PATH="${ASDF_DATA_DIR:-$HOME/.asdf}/shims:$PATH"'
+    insertbefore: 'source .*node\.zsh'
+    create: true
+    backup: true
+  loop:
+    - .zprofile
+    - .zshrc
+
+# 新規環境では Homebrew の bin が PATH にないと shims から asdf を呼べない。
+- name: Make Homebrew asdf available when shellenv is not configured
+  ansible.builtin.lineinfile:
+    path: "{{ asdf_ruby_home }}/{{ item }}"
+    line: 'command -v asdf >/dev/null || export PATH="${HOMEBREW_PREFIX:-/opt/homebrew}/bin:$PATH"'
+    insertbefore: 'ASDF_DATA_DIR.*shims'
+    backup: true
+  loop:
+    - .zprofile
+    - .zshrc
+
+# Homebrew 版も維持し、プロジェクト固有のバージョンは Bundler に任せる。
+- name: Manage CocoaPods for the selected asdf Ruby
+  environment:
+    ASDF_RUBY_VERSION: "{{ asdf_ruby_version }}"
+  block:
+    - name: Check the exact CocoaPods gem version
+      ansible.builtin.command:
+        argv: [asdf, exec, gem, list, --local, --installed, --exact, cocoapods, --version, "{{ asdf_ruby_cocoapods_version }}"]
+      register: cocoapods_gem
+      changed_when: false
+      failed_when: >-
+        not ((cocoapods_gem.rc == 0 and cocoapods_gem.stdout == 'true') or
+             (cocoapods_gem.rc == 1 and cocoapods_gem.stdout == 'false'))
+
+    - name: Install the pinned CocoaPods gem
+      ansible.builtin.command:
+        argv: [asdf, exec, gem, install, cocoapods, --version, "{{ asdf_ruby_cocoapods_version }}", --no-document]
+      when: cocoapods_gem.stdout == 'false'
+
+    - name: Check for the pod shim
+      ansible.builtin.stat:
+        path: "{{ asdf_ruby_data_dir }}/shims/pod"
+      register: pod_shim
+
+    - name: Expose pod through asdf
+      ansible.builtin.command:
+        argv: [asdf, reshim, ruby, "{{ asdf_ruby_version }}"]
+      when: cocoapods_gem.stdout == 'false' or not pod_shim.stat.exists

@@ -1,0 +1,4 @@
+asdf_ruby_version: "3.3.5"
+asdf_ruby_home: "{{ lookup('env', 'HOME') }}"
+asdf_ruby_data_dir: "{{ lookup('env', 'ASDF_DATA_DIR') or (asdf_ruby_home ~ '/.asdf') }}"
+asdf_ruby_cocoapods_version: "1.16.2"
