@@ -1,7 +1,52 @@
-- name: Install latest LTS Node.js via nvm
-  shell: |
-    source ~/.nvm/nvm.sh
-    nvm install --lts
-    nvm alias default 'lts/*'
+- name: Create directories for nvm and zsh
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+  loop:
+    - "{{ lookup('env', 'HOME') }}/.nvm"
+    - "{{ lookup('env', 'HOME') }}/.config/zsh"
+
+- name: Install the latest Node.js LTS and save its exact version for node.zsh
+  ansible.builtin.shell: |
+    export NVM_DIR="$HOME/.nvm"
+    script="$NVM_DIR/nvm.sh"
+    if [[ ! -s "$script" ]]; then
+      script="$(brew --prefix nvm)/nvm.sh"
+    fi
+    source "$script" --no-use || exit 1
+    previous=$(cat "$NVM_DIR/alias/default" 2>/dev/null)
+    installed=$(nvm version 'lts/*')
+    nvm install --lts || exit 1
+    current=$(nvm current) || exit 1
+    [[ $current == v<->.<->.<-> ]] || exit 1
+    if [[ $previous != ${current#v} ]]; then
+      nvm alias default "${current#v}" || exit 1
+      echo default-updated
+    fi
+    if [[ $installed != "$current" ]]; then
+      echo lts-updated
+    fi
   args:
     executable: /bin/zsh
+  register: node_lts
+  changed_when: "'default-updated' in node_lts.stdout_lines or 'lts-updated' in node_lts.stdout_lines"
+
+- name: Install the project-specific Node.js version switcher
+  ansible.builtin.copy:
+    src: node.zsh
+    dest: "{{ lookup('env', 'HOME') }}/.config/zsh/node.zsh"
+    mode: "0600"
+    backup: true
+    validate: /bin/zsh -n %s
+
+- name: Load the switcher once in interactive and non-interactive login shells
+  ansible.builtin.lineinfile:
+    path: "{{ item.path }}"
+    line: "{{ item.line }}"
+    create: true
+    backup: true
+  loop:
+    - path: "{{ lookup('env', 'HOME') }}/.zprofile"
+      line: '[[ -o interactive ]] || source "$HOME/.config/zsh/node.zsh"'
+    - path: "{{ lookup('env', 'HOME') }}/.zshrc"
+      line: 'source "$HOME/.config/zsh/node.zsh"'
