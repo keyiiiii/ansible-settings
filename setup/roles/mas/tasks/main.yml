@@ -14,9 +14,22 @@
         changed_when: False
         check_mode: no
 
+      # Spotlight の索引にない Xcode も、実行ファイルがあれば導入済みとする。
+      - name: Check the Xcode executable
+        ansible.builtin.stat:
+          path: /Applications/Xcode.app/Contents/MacOS/Xcode
+          follow: true
+          get_checksum: false
+          get_mime: false
+        register: mas_xcode
+
       - name: mas install items
         shell: "mas install {{ item.id }}"
-        when: '"item.id" not in mas_installed_list.stdout'
+        vars:
+          installed_ids: "{{ mas_installed_list.stdout | regex_findall('(?m)^[ \\t]*([0-9]+)[ \\t]+') }}"
+        when:
+          - (item.id | string) not in installed_ids
+          - item.id != 497799835 or not (mas_xcode.stat.executable | default(false) and mas_xcode.stat.isreg | default(false))
         loop: "{{ packages }}"
         ignore_errors: yes
 
